@@ -3,7 +3,11 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#F6F7F9">
 <title>학교 방문 사전예약</title>
+<link rel="manifest" href="/manifest.json">
+<link rel="icon" type="image/png" href="/static/icon-192.png">
+<link rel="apple-touch-icon" href="/static/icon-512.png">
 <style>
   :root {
     --ground: #F6F7F9; --card: #FFFFFF; --fill: #F3F4F6;
@@ -27,16 +31,16 @@
   body {
     margin: 0; background: var(--ground); color: var(--text);
     font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
-    padding: 16px 16px calc(28px + env(safe-area-inset-bottom));
+    padding: 16px 16px calc(32px + env(safe-area-inset-bottom));
     word-break: keep-all;
   }
   .wrap { max-width: 720px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
   h1 { margin: 4px 2px 0; font-size: 22px; font-weight: 700; letter-spacing: -0.02em; }
   .subtitle { margin: 2px 2px 4px; font-size: 13px; color: var(--quiet); }
-  .tabs { display: flex; gap: 8px; background: var(--card); padding: 6px; border-radius: 16px; }
+  .tabs { display: flex; gap: 6px; background: var(--card); padding: 6px; border-radius: 16px; }
   .tab-btn {
     flex: 1; min-height: 44px; border: none; border-radius: 12px; background: transparent;
-    color: var(--quiet); font-family: inherit; font-size: 14px; font-weight: 600; cursor: pointer;
+    color: var(--quiet); font-family: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
   }
   .tab-btn.active { background: var(--key); color: var(--on-key); }
   .card { background: var(--card); border-radius: 20px; padding: 18px; }
@@ -51,6 +55,16 @@
   }
   textarea { min-height: 76px; resize: vertical; }
   input:focus, textarea:focus { box-shadow: 0 0 0 2px var(--key); }
+  .row-inline { display: flex; gap: 8px; }
+  .row-inline input { flex: 1; }
+  .small-btn {
+    min-height: 46px; padding: 0 16px; border: none; border-radius: 12px;
+    background: var(--key); color: var(--on-key); font-family: inherit; font-size: 14px; font-weight: 600; cursor: pointer;
+  }
+  .school-badge {
+    display: inline-flex; align-items: center; padding: 8px 12px; border-radius: 10px;
+    background: var(--green-bg); color: var(--green); font-size: 13px; font-weight: 700;
+  }
   .chips { display: flex; flex-wrap: wrap; gap: 8px; }
   .chip {
     min-height: 40px; padding: 0 14px; border: none; border-radius: 999px;
@@ -74,6 +88,8 @@
   .act-btn { min-height: 40px; padding: 0 14px; border: none; border-radius: 10px; background: var(--card); color: var(--text); font-size: 13px; font-weight: 600; cursor: pointer; }
   .act-btn.approve { background: var(--key); color: var(--on-key); }
   .act-btn.danger { color: var(--red); }
+  .footer { text-align: center; font-size: 12px; color: var(--quiet); padding: 6px 0; }
+  .footer a { color: var(--quiet); text-decoration: underline; }
   .hidden { display: none !important; }
   .toast {
     position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom)); transform: translateX(-50%);
@@ -87,16 +103,27 @@
 <div class="wrap">
   <div>
     <h1>학교 방문 사전예약</h1>
-    <p class="subtitle">방문 날짜·시간·목적을 입력해 미리 예약해 주세요</p>
+    <p class="subtitle">학교 코드로 간편하게 방문 예약하고 교무실에서 바로 확인해요</p>
   </div>
 
   <div class="tabs">
-    <button class="tab-btn active" id="tabReserve" type="button">방문 예약하기</button>
+    <button class="tab-btn active" id="tabReserve" type="button">방문 예약</button>
     <button class="tab-btn" id="tabAdmin" type="button">교무실 관리</button>
+    <button class="tab-btn" id="tabRegister" type="button">학교 등록</button>
   </div>
 
+  <!-- 1. Visitor Reservation -->
   <div class="card" id="reserveView">
     <form class="form-grid" id="reserveForm">
+      <div class="field">
+        <label>학교 코드 *</label>
+        <div class="row-inline">
+          <input type="text" id="schoolCodeInput" placeholder="예: yeoul2026 (학교에서 안내받은 코드)" required>
+          <button type="button" class="small-btn" id="checkSchoolBtn">확인</button>
+        </div>
+        <div id="schoolFoundBadge" class="school-badge hidden"></div>
+      </div>
+
       <div class="two-col">
         <div class="field"><label>방문 날짜 *</label><input type="date" id="visitDate" required></div>
         <div class="field"><label>방문 시간 *</label><input type="time" id="visitTime" value="10:00" required></div>
@@ -123,22 +150,42 @@
     </form>
   </div>
 
+  <!-- 2. Office Admin -->
   <div class="card hidden" id="adminView">
     <div id="pinBox" class="form-grid">
-      <div class="field"><label>교무실 관리자 비밀번호</label><input type="password" id="pinInput" placeholder="비밀번호 입력 (기본 1234)"></div>
-      <button type="button" class="primary-btn" id="pinBtn">예약 목록 열기</button>
+      <div class="field"><label>학교 코드</label><input type="text" id="adminCodeInput" placeholder="예: yeoul2026"></div>
+      <div class="field"><label>교무실 관리자 비밀번호</label><input type="password" id="pinInput" placeholder="등록 시 설정한 비밀번호"></div>
+      <button type="button" class="primary-btn" id="pinBtn">우리 학교 예약 열기</button>
     </div>
     <div id="adminBody" class="hidden">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <strong id="adminSchoolTitle"></strong>
+        <button type="button" class="act-btn" id="logoutBtn">학교 변경</button>
+      </div>
       <input type="text" id="searchInput" placeholder="이름, 학생, 방문목적 검색">
       <div class="res-list" id="resList"></div>
     </div>
+  </div>
+
+  <!-- 3. Register New School -->
+  <div class="card hidden" id="registerView">
+    <form class="form-grid" id="regForm">
+      <div class="field"><label>학교 이름 *</label><input type="text" id="regName" placeholder="예: 여수예울초등학교" required></div>
+      <div class="field"><label>학교 코드 (영문·숫자 3자 이상) *</label><input type="text" id="regCode" placeholder="예: yeoul2026" required></div>
+      <div class="field"><label>교무실 관리자 비밀번호 (4자 이상) *</label><input type="password" id="regPin" placeholder="교무실에서만 사용할 비밀번호" required></div>
+      <button type="submit" class="primary-btn" id="regBtn">학교 등록하고 시작하기</button>
+    </form>
+  </div>
+
+  <div class="footer">
+    <a href="/privacy">개인정보처리방침</a>
   </div>
 </div>
 <div class="toast" id="toast"></div>
 <script>
 const STATUS_LABEL = { pending: "승인 대기", approved: "승인 완료", completed: "방문 완료", cancelled: "취소됨" };
 const TIME_PRESETS = ["09:00", "10:00", "11:00", "13:30", "14:30", "15:30", "16:30"];
-let bookedSlots = {}, selectedPurpose = "학부모 상담", adminPin = "", rows = [];
+let bookedSlots = {}, selectedPurpose = "학부모 상담", adminCode = "", adminPin = "", rows = [];
 const $ = (id) => document.getElementById(id);
 
 function todayStr() {
@@ -147,7 +194,15 @@ function todayStr() {
 }
 function showToast(msg) {
   const t = $("toast"); t.textContent = msg; t.classList.add("show");
-  setTimeout(() => t.classList.remove("show"), 2200);
+  setTimeout(() => t.classList.remove("show"), 2400);
+}
+function switchTab(name) {
+  $("tabReserve").classList.toggle("active", name==="reserve");
+  $("tabAdmin").classList.toggle("active", name==="admin");
+  $("tabRegister").classList.toggle("active", name==="register");
+  $("reserveView").classList.toggle("hidden", name!=="reserve");
+  $("adminView").classList.toggle("hidden", name!=="admin");
+  $("registerView").classList.toggle("hidden", name!=="register");
 }
 function renderTimeChips() {
   const wrap = $("timeChips"); wrap.innerHTML = "";
@@ -160,16 +215,35 @@ function renderTimeChips() {
     wrap.appendChild(btn);
   });
 }
-async function loadSummary() {
-  const r = await fetch("/api/summary");
-  if (r.ok) { const d = await r.json(); bookedSlots = d.booked_slots || {}; renderTimeChips(); }
+async function checkSchool(code) {
+  const c = (code || $("schoolCodeInput").value).trim().toLowerCase();
+  if (!c) { showToast("학교 코드를 입력해 주세요."); return; }
+  const r = await fetch(`/api/schools/${encodeURIComponent(c)}`);
+  if (!r.ok) {
+    $("schoolFoundBadge").classList.add("hidden");
+    bookedSlots = {}; renderTimeChips();
+    showToast("등록되지 않은 학교 코드예요. [학교 등록]에서 먼저 등록할 수 있어요.");
+    return false;
+  }
+  const d = await r.json();
+  $("schoolCodeInput").value = d.school.code;
+  localStorage.setItem("lastSchoolCode", d.school.code);
+  $("schoolFoundBadge").textContent = `확인됨: ${d.school.name}`;
+  $("schoolFoundBadge").classList.remove("hidden");
+  bookedSlots = d.booked_slots || {};
+  renderTimeChips();
+  return true;
 }
 async function loadAdmin() {
-  const r = await fetch("/api/admin/reservations", { headers: { "X-Admin-Pin": adminPin } });
-  if (!r.ok) { showToast("비밀번호가 맞지 않습니다."); return false; }
-  const d = await r.json(); rows = d.reservations || [];
+  const r = await fetch("/api/admin/reservations", {
+    headers: { "X-School-Code": adminCode, "X-Admin-Pin": adminPin }
+  });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) { showToast(d.error || "코드 또는 비밀번호를 확인해 주세요."); return; }
+  rows = d.reservations || [];
+  $("adminSchoolTitle").textContent = `${d.school.name} (${d.school.code})`;
   $("pinBox").classList.add("hidden"); $("adminBody").classList.remove("hidden");
-  renderAdminList(); return true;
+  renderAdminList();
 }
 function renderAdminList() {
   const list = $("resList"); list.innerHTML = "";
@@ -202,48 +276,84 @@ function renderAdminList() {
 function mkBtn(t, c, fn) { const b = document.createElement("button"); b.type="button"; b.className=c; b.textContent=t; b.onclick=fn; return b; }
 async function patchStatus(id, status) {
   await fetch(`/api/admin/reservations/${id}`, {
-    method: "PATCH", headers: { "Content-Type": "application/json", "X-Admin-Pin": adminPin },
+    method: "PATCH", headers: { "Content-Type": "application/json", "X-School-Code": adminCode, "X-Admin-Pin": adminPin },
     body: JSON.stringify({ status })
   });
   showToast(`${STATUS_LABEL[status]} 처리했어요.`);
-  await loadAdmin(); await loadSummary();
+  await loadAdmin();
 }
 async function delRes(id) {
-  await fetch(`/api/admin/reservations/${id}`, { method: "DELETE", headers: { "X-Admin-Pin": adminPin } });
+  await fetch(`/api/admin/reservations/${id}`, {
+    method: "DELETE", headers: { "X-School-Code": adminCode, "X-Admin-Pin": adminPin }
+  });
   showToast("삭제했어요."); await loadAdmin();
 }
+
 $("visitDate").value = todayStr(); $("visitDate").min = todayStr();
 $("visitDate").onchange = renderTimeChips; $("visitTime").onchange = renderTimeChips;
-$("tabReserve").onclick = () => { $("tabReserve").classList.add("active"); $("tabAdmin").classList.remove("active"); $("reserveView").classList.remove("hidden"); $("adminView").classList.add("hidden"); };
-$("tabAdmin").onclick = () => { $("tabAdmin").classList.add("active"); $("tabReserve").classList.remove("active"); $("adminView").classList.remove("hidden"); $("reserveView").classList.add("hidden"); };
+$("tabReserve").onclick = () => switchTab("reserve");
+$("tabAdmin").onclick = () => switchTab("admin");
+$("tabRegister").onclick = () => switchTab("register");
+$("checkSchoolBtn").onclick = () => checkSchool();
 $("purposeChips").onclick = (e) => {
   const b = e.target.closest(".chip"); if (!b) return;
   selectedPurpose = b.dataset.purpose;
   Array.from($("purposeChips").children).forEach(c => c.classList.toggle("active", c===b));
   $("purposeCustom").classList.toggle("hidden", selectedPurpose!=="기타");
 };
-$("pinBtn").onclick = () => { adminPin = $("pinInput").value; loadAdmin(); };
+$("pinBtn").onclick = () => { adminCode = $("adminCodeInput").value.trim().toLowerCase(); adminPin = $("pinInput").value; loadAdmin(); };
+$("logoutBtn").onclick = () => { $("adminBody").classList.add("hidden"); $("pinBox").classList.remove("hidden"); };
 $("searchInput").oninput = renderAdminList;
+
 $("reserveForm").onsubmit = async (e) => {
   e.preventDefault();
   const purpose = selectedPurpose === "기타" ? $("purposeCustom").value.trim() : selectedPurpose;
   if (!purpose) { showToast("방문 목적을 입력해 주세요."); return; }
   $("submitBtn").disabled = true;
+  const code = $("schoolCodeInput").value.trim().toLowerCase();
   const r = await fetch("/api/reservations", {
     method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
-      visit_date: $("visitDate").value, visit_time: $("visitTime").value, purpose,
+      school_code: code, visit_date: $("visitDate").value, visit_time: $("visitTime").value, purpose,
       visitor_name: $("visitorName").value.trim(), phone: $("visitorPhone").value.trim(),
       student_info: $("studentInfo").value.trim(), note: $("visitNote").value.trim()
     })
   });
   $("submitBtn").disabled = false;
-  if (!r.ok) { const err = await r.json().catch(() => ({})); showToast(err.error || "접수 실패"); return; }
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) { showToast(d.error || "접수 실패"); return; }
   showToast("방문 예약이 접수되었어요!");
-  $("reserveForm").reset(); $("visitDate").value = todayStr(); $("visitTime").value = "10:00";
-  await loadSummary();
+  $("reserveForm").reset(); $("schoolCodeInput").value = code;
+  $("visitDate").value = todayStr(); $("visitTime").value = "10:00";
+  await checkSchool(code);
 };
-loadSummary();
+
+$("regForm").onsubmit = async (e) => {
+  e.preventDefault();
+  $("regBtn").disabled = true;
+  const r = await fetch("/api/schools", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      name: $("regName").value.trim(),
+      code: $("regCode").value.trim().toLowerCase(),
+      pin: $("regPin").value
+    })
+  });
+  $("regBtn").disabled = false;
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) { showToast(d.error || "등록 실패"); return; }
+  showToast(`${d.school.name} 등록 완료!`);
+  $("schoolCodeInput").value = d.school.code;
+  $("adminCodeInput").value = d.school.code;
+  $("regForm").reset();
+  switchTab("reserve");
+  await checkSchool(d.school.code);
+};
+
+const params = new URLSearchParams(location.search);
+const saved = params.get("school") || localStorage.getItem("lastSchoolCode");
+if (saved) { $("schoolCodeInput").value = saved; $("adminCodeInput").value = saved; checkSchool(saved); }
+renderTimeChips();
 </script>
 </body>
 </html>
