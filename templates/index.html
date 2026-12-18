@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>학교 방문 사전예약</title>
+<style>
+  :root {
+    --ground: #F6F7F9; --card: #FFFFFF; --fill: #F3F4F6;
+    --text: #111214; --quiet: #6B7078; --faint: #9AA0A8;
+    --key: #000000; --on-key: #FFFFFF;
+    --red: #D92D20; --red-bg: rgba(217, 45, 32, 0.10);
+    --amber: #B54708; --amber-bg: rgba(181, 71, 8, 0.11);
+    --green: #067647; --green-bg: rgba(6, 118, 71, 0.11);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --ground: #101114; --card: #1B1D22; --fill: rgba(255, 255, 255, 0.07);
+      --text: #F4F5F7; --quiet: #B6BAC4; --faint: #7E8490;
+      --key: #F4F5F7; --on-key: #111214;
+      --red: #F97066; --red-bg: rgba(249, 112, 102, 0.16);
+      --amber: #FDB022; --amber-bg: rgba(253, 176, 34, 0.16);
+      --green: #47CD89; --green-bg: rgba(71, 205, 137, 0.16);
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--ground); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+    padding: 16px 16px calc(28px + env(safe-area-inset-bottom));
+    word-break: keep-all;
+  }
+  .wrap { max-width: 720px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+  h1 { margin: 4px 2px 0; font-size: 22px; font-weight: 700; letter-spacing: -0.02em; }
+  .subtitle { margin: 2px 2px 4px; font-size: 13px; color: var(--quiet); }
+  .tabs { display: flex; gap: 8px; background: var(--card); padding: 6px; border-radius: 16px; }
+  .tab-btn {
+    flex: 1; min-height: 44px; border: none; border-radius: 12px; background: transparent;
+    color: var(--quiet); font-family: inherit; font-size: 14px; font-weight: 600; cursor: pointer;
+  }
+  .tab-btn.active { background: var(--key); color: var(--on-key); }
+  .card { background: var(--card); border-radius: 20px; padding: 18px; }
+  .form-grid { display: flex; flex-direction: column; gap: 14px; }
+  @media (min-width: 600px) { .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; } }
+  .field { display: flex; flex-direction: column; gap: 6px; }
+  label { font-size: 13px; font-weight: 600; color: var(--quiet); }
+  input, textarea {
+    appearance: none; -webkit-appearance: none; width: 100%; min-height: 46px;
+    border: none; border-radius: 12px; background: var(--fill); color: var(--text);
+    font-family: inherit; font-size: 15px; padding: 11px 14px; outline: none;
+  }
+  textarea { min-height: 76px; resize: vertical; }
+  input:focus, textarea:focus { box-shadow: 0 0 0 2px var(--key); }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip {
+    min-height: 40px; padding: 0 14px; border: none; border-radius: 999px;
+    background: var(--fill); color: var(--text); font-family: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
+  }
+  .chip.active { background: var(--key); color: var(--on-key); }
+  .chip.busy { color: var(--quiet); opacity: 0.65; }
+  .primary-btn {
+    width: 100%; min-height: 50px; border: none; border-radius: 14px; background: var(--key);
+    color: var(--on-key); font-family: inherit; font-size: 15px; font-weight: 700; cursor: pointer;
+  }
+  .res-list { display: flex; flex-direction: column; gap: 10px; margin-top: 14px; }
+  .res-item { background: var(--fill); border-radius: 16px; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; }
+  .res-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .badge { padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; }
+  .badge.pending { background: var(--amber-bg); color: var(--amber); }
+  .badge.approved { background: var(--green-bg); color: var(--green); }
+  .badge.completed { background: var(--card); color: var(--quiet); }
+  .badge.cancelled { background: var(--red-bg); color: var(--red); }
+  .res-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+  .act-btn { min-height: 40px; padding: 0 14px; border: none; border-radius: 10px; background: var(--card); color: var(--text); font-size: 13px; font-weight: 600; cursor: pointer; }
+  .act-btn.approve { background: var(--key); color: var(--on-key); }
+  .act-btn.danger { color: var(--red); }
+  .hidden { display: none !important; }
+  .toast {
+    position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom)); transform: translateX(-50%);
+    background: var(--key); color: var(--on-key); padding: 12px 18px; border-radius: 999px;
+    font-size: 14px; font-weight: 600; opacity: 0; pointer-events: none; transition: opacity 160ms;
+  }
+  .toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div>
+    <h1>학교 방문 사전예약</h1>
+    <p class="subtitle">방문 날짜·시간·목적을 입력해 미리 예약해 주세요</p>
+  </div>
+
+  <div class="tabs">
+    <button class="tab-btn active" id="tabReserve" type="button">방문 예약하기</button>
+    <button class="tab-btn" id="tabAdmin" type="button">교무실 관리</button>
+  </div>
+
+  <div class="card" id="reserveView">
+    <form class="form-grid" id="reserveForm">
+      <div class="two-col">
+        <div class="field"><label>방문 날짜 *</label><input type="date" id="visitDate" required></div>
+        <div class="field"><label>방문 시간 *</label><input type="time" id="visitTime" value="10:00" required></div>
+      </div>
+      <div class="field"><label>빠른 시간 선택</label><div class="chips" id="timeChips"></div></div>
+      <div class="field">
+        <label>방문 목적 *</label>
+        <div class="chips" id="purposeChips">
+          <button type="button" class="chip active" data-purpose="학부모 상담">학부모 상담</button>
+          <button type="button" class="chip" data-purpose="서류 제출·수령">서류 제출·수령</button>
+          <button type="button" class="chip" data-purpose="학생 조퇴·외출 인계">학생 조퇴·외출</button>
+          <button type="button" class="chip" data-purpose="교육활동 참관·행사">참관·행사</button>
+          <button type="button" class="chip" data-purpose="기타">직접 입력</button>
+        </div>
+        <input type="text" id="purposeCustom" class="hidden" placeholder="방문 목적을 입력해 주세요">
+      </div>
+      <div class="two-col">
+        <div class="field"><label>방문자 성함 *</label><input type="text" id="visitorName" placeholder="예: 홍길동" required></div>
+        <div class="field"><label>연락처 *</label><input type="tel" id="visitorPhone" placeholder="예: 010-1234-5678" required></div>
+      </div>
+      <div class="field"><label>학생 이름 · 학년/반 (해당 시)</label><input type="text" id="studentInfo" placeholder="예: 3학년 2반 김○○"></div>
+      <div class="field"><label>전달 메모 (선택)</label><textarea id="visitNote" placeholder="교무실에 미리 알릴 내용이 있으면 적어 주세요"></textarea></div>
+      <button type="submit" class="primary-btn" id="submitBtn">방문 예약 신청하기</button>
+    </form>
+  </div>
+
+  <div class="card hidden" id="adminView">
+    <div id="pinBox" class="form-grid">
+      <div class="field"><label>교무실 관리자 비밀번호</label><input type="password" id="pinInput" placeholder="비밀번호 입력 (기본 1234)"></div>
+      <button type="button" class="primary-btn" id="pinBtn">예약 목록 열기</button>
+    </div>
+    <div id="adminBody" class="hidden">
+      <input type="text" id="searchInput" placeholder="이름, 학생, 방문목적 검색">
+      <div class="res-list" id="resList"></div>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+<script>
+const STATUS_LABEL = { pending: "승인 대기", approved: "승인 완료", completed: "방문 완료", cancelled: "취소됨" };
+const TIME_PRESETS = ["09:00", "10:00", "11:00", "13:30", "14:30", "15:30", "16:30"];
+let bookedSlots = {}, selectedPurpose = "학부모 상담", adminPin = "", rows = [];
+const $ = (id) => document.getElementById(id);
+
+function todayStr() {
+  const d = new Date();
+  return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+}
+function showToast(msg) {
+  const t = $("toast"); t.textContent = msg; t.classList.add("show");
+  setTimeout(() => t.classList.remove("show"), 2200);
+}
+function renderTimeChips() {
+  const wrap = $("timeChips"); wrap.innerHTML = "";
+  const booked = bookedSlots[$("visitDate").value] || [];
+  TIME_PRESETS.forEach((t) => {
+    const btn = document.createElement("button"); btn.type = "button";
+    btn.className = "chip" + ($("visitTime").value===t?" active":"") + (booked.includes(t)?" busy":"");
+    btn.textContent = booked.includes(t) ? t+" (예약됨)" : t;
+    btn.onclick = () => { $("visitTime").value = t; renderTimeChips(); };
+    wrap.appendChild(btn);
+  });
+}
+async function loadSummary() {
+  const r = await fetch("/api/summary");
+  if (r.ok) { const d = await r.json(); bookedSlots = d.booked_slots || {}; renderTimeChips(); }
+}
+async function loadAdmin() {
+  const r = await fetch("/api/admin/reservations", { headers: { "X-Admin-Pin": adminPin } });
+  if (!r.ok) { showToast("비밀번호가 맞지 않습니다."); return false; }
+  const d = await r.json(); rows = d.reservations || [];
+  $("pinBox").classList.add("hidden"); $("adminBody").classList.remove("hidden");
+  renderAdminList(); return true;
+}
+function renderAdminList() {
+  const list = $("resList"); list.innerHTML = "";
+  const q = $("searchInput").value.trim().toLowerCase();
+  const filtered = rows.filter(r => !q || `${r.visitor_name} ${r.student_info} ${r.purpose} ${r.phone} ${r.visit_date}`.toLowerCase().includes(q));
+  if (!filtered.length) { list.textContent = "접수된 예약이 없어요."; return; }
+  filtered.forEach((r) => {
+    const item = document.createElement("div"); item.className = "res-item";
+    const top = document.createElement("div"); top.className = "res-top";
+    const dt = document.createElement("strong"); dt.textContent = `${r.visit_date} · ${r.visit_time}`;
+    const badge = document.createElement("span"); badge.className = `badge ${r.status}`; badge.textContent = STATUS_LABEL[r.status] || r.status;
+    top.append(dt, badge);
+    const pp = document.createElement("div"); pp.textContent = r.purpose;
+    const mt = document.createElement("div"); mt.style.fontSize="13px"; mt.style.color="var(--quiet)";
+    mt.textContent = `${r.visitor_name} (${r.phone})${r.student_info ? " · " + r.student_info : ""}`;
+    item.append(top, pp, mt);
+    if (r.note) { const n = document.createElement("div"); n.style.fontSize="13px"; n.textContent = r.note; item.appendChild(n); }
+    const acts = document.createElement("div"); acts.className = "res-actions";
+    if (r.status === "pending") acts.appendChild(mkBtn("승인", "act-btn approve", () => patchStatus(r.id, "approved")));
+    if (r.status === "pending" || r.status === "approved") {
+      acts.appendChild(mkBtn("방문 완료", "act-btn", () => patchStatus(r.id, "completed")));
+      acts.appendChild(mkBtn("취소", "act-btn danger", () => patchStatus(r.id, "cancelled")));
+    }
+    if (r.status === "completed" || r.status === "cancelled") {
+      acts.appendChild(mkBtn("삭제", "act-btn danger", () => delRes(r.id)));
+    }
+    item.appendChild(acts); list.appendChild(item);
+  });
+}
+function mkBtn(t, c, fn) { const b = document.createElement("button"); b.type="button"; b.className=c; b.textContent=t; b.onclick=fn; return b; }
+async function patchStatus(id, status) {
+  await fetch(`/api/admin/reservations/${id}`, {
+    method: "PATCH", headers: { "Content-Type": "application/json", "X-Admin-Pin": adminPin },
+    body: JSON.stringify({ status })
+  });
+  showToast(`${STATUS_LABEL[status]} 처리했어요.`);
+  await loadAdmin(); await loadSummary();
+}
+async function delRes(id) {
+  await fetch(`/api/admin/reservations/${id}`, { method: "DELETE", headers: { "X-Admin-Pin": adminPin } });
+  showToast("삭제했어요."); await loadAdmin();
+}
+$("visitDate").value = todayStr(); $("visitDate").min = todayStr();
+$("visitDate").onchange = renderTimeChips; $("visitTime").onchange = renderTimeChips;
+$("tabReserve").onclick = () => { $("tabReserve").classList.add("active"); $("tabAdmin").classList.remove("active"); $("reserveView").classList.remove("hidden"); $("adminView").classList.add("hidden"); };
+$("tabAdmin").onclick = () => { $("tabAdmin").classList.add("active"); $("tabReserve").classList.remove("active"); $("adminView").classList.remove("hidden"); $("reserveView").classList.add("hidden"); };
+$("purposeChips").onclick = (e) => {
+  const b = e.target.closest(".chip"); if (!b) return;
+  selectedPurpose = b.dataset.purpose;
+  Array.from($("purposeChips").children).forEach(c => c.classList.toggle("active", c===b));
+  $("purposeCustom").classList.toggle("hidden", selectedPurpose!=="기타");
+};
+$("pinBtn").onclick = () => { adminPin = $("pinInput").value; loadAdmin(); };
+$("searchInput").oninput = renderAdminList;
+$("reserveForm").onsubmit = async (e) => {
+  e.preventDefault();
+  const purpose = selectedPurpose === "기타" ? $("purposeCustom").value.trim() : selectedPurpose;
+  if (!purpose) { showToast("방문 목적을 입력해 주세요."); return; }
+  $("submitBtn").disabled = true;
+  const r = await fetch("/api/reservations", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      visit_date: $("visitDate").value, visit_time: $("visitTime").value, purpose,
+      visitor_name: $("visitorName").value.trim(), phone: $("visitorPhone").value.trim(),
+      student_info: $("studentInfo").value.trim(), note: $("visitNote").value.trim()
+    })
+  });
+  $("submitBtn").disabled = false;
+  if (!r.ok) { const err = await r.json().catch(() => ({})); showToast(err.error || "접수 실패"); return; }
+  showToast("방문 예약이 접수되었어요!");
+  $("reserveForm").reset(); $("visitDate").value = todayStr(); $("visitTime").value = "10:00";
+  await loadSummary();
+};
+loadSummary();
+</script>
+</body>
+</html>
