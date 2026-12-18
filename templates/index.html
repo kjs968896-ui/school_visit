@@ -48,23 +48,13 @@
   @media (min-width: 600px) { .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; } }
   .field { display: flex; flex-direction: column; gap: 6px; }
   label { font-size: 13px; font-weight: 600; color: var(--quiet); }
-  input, textarea {
+  input, select, textarea {
     appearance: none; -webkit-appearance: none; width: 100%; min-height: 46px;
     border: none; border-radius: 12px; background: var(--fill); color: var(--text);
     font-family: inherit; font-size: 15px; padding: 11px 14px; outline: none;
   }
   textarea { min-height: 76px; resize: vertical; }
-  input:focus, textarea:focus { box-shadow: 0 0 0 2px var(--key); }
-  .row-inline { display: flex; gap: 8px; }
-  .row-inline input { flex: 1; }
-  .small-btn {
-    min-height: 46px; padding: 0 16px; border: none; border-radius: 12px;
-    background: var(--key); color: var(--on-key); font-family: inherit; font-size: 14px; font-weight: 600; cursor: pointer;
-  }
-  .school-badge {
-    display: inline-flex; align-items: center; padding: 8px 12px; border-radius: 10px;
-    background: var(--green-bg); color: var(--green); font-size: 13px; font-weight: 700;
-  }
+  input:focus, select:focus, textarea:focus { box-shadow: 0 0 0 2px var(--key); }
   .chips { display: flex; flex-wrap: wrap; gap: 8px; }
   .chip {
     min-height: 40px; padding: 0 14px; border: none; border-radius: 999px;
@@ -75,6 +65,14 @@
   .primary-btn {
     width: 100%; min-height: 50px; border: none; border-radius: 14px; background: var(--key);
     color: var(--on-key); font-family: inherit; font-size: 15px; font-weight: 700; cursor: pointer;
+  }
+  .hint-box {
+    background: var(--fill); border-radius: 12px; padding: 12px 14px;
+    font-size: 13px; color: var(--quiet); line-height: 1.45;
+  }
+  .hint-link {
+    background: none; border: none; padding: 0; color: var(--text);
+    font-family: inherit; font-size: 13px; font-weight: 700; text-decoration: underline; cursor: pointer;
   }
   .res-list { display: flex; flex-direction: column; gap: 10px; margin-top: 14px; }
   .res-item { background: var(--fill); border-radius: 16px; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; }
@@ -103,7 +101,7 @@
 <div class="wrap">
   <div>
     <h1>학교 방문 사전예약</h1>
-    <p class="subtitle">학교 코드로 간편하게 방문 예약하고 교무실에서 바로 확인해요</p>
+    <p class="subtitle">방문할 학교를 선택해 간편하게 예약하고 교무실에서 바로 확인해요</p>
   </div>
 
   <div class="tabs">
@@ -116,12 +114,14 @@
   <div class="card" id="reserveView">
     <form class="form-grid" id="reserveForm">
       <div class="field">
-        <label>학교 코드 *</label>
-        <div class="row-inline">
-          <input type="text" id="schoolCodeInput" placeholder="예: yeoul2026 (학교에서 안내받은 코드)" required>
-          <button type="button" class="small-btn" id="checkSchoolBtn">확인</button>
+        <label>방문할 학교 *</label>
+        <input type="text" id="schoolSearch" placeholder="학교 이름 검색 (예: 예울초)">
+        <select id="schoolSelect" required>
+          <option value="">학교를 선택해 주세요</option>
+        </select>
+        <div id="noSchoolHint" class="hint-box hidden">
+          아직 등록된 학교가 없어요. 교무실 담당자라면 <button type="button" class="hint-link" id="goRegisterBtn">학교 등록</button>에서 10초 만에 먼저 등록할 수 있어요!
         </div>
-        <div id="schoolFoundBadge" class="school-badge hidden"></div>
       </div>
 
       <div class="two-col">
@@ -153,8 +153,13 @@
   <!-- 2. Office Admin -->
   <div class="card hidden" id="adminView">
     <div id="pinBox" class="form-grid">
-      <div class="field"><label>학교 코드</label><input type="text" id="adminCodeInput" placeholder="예: yeoul2026"></div>
-      <div class="field"><label>교무실 관리자 비밀번호</label><input type="password" id="pinInput" placeholder="등록 시 설정한 비밀번호"></div>
+      <div class="field">
+        <label>관리할 학교 선택 *</label>
+        <select id="adminSchoolSelect">
+          <option value="">학교를 선택해 주세요</option>
+        </select>
+      </div>
+      <div class="field"><label>교무실 관리자 비밀번호</label><input type="password" id="pinInput" placeholder="학교 등록 시 설정한 비밀번호"></div>
       <button type="button" class="primary-btn" id="pinBtn">우리 학교 예약 열기</button>
     </div>
     <div id="adminBody" class="hidden">
@@ -171,7 +176,7 @@
   <div class="card hidden" id="registerView">
     <form class="form-grid" id="regForm">
       <div class="field"><label>학교 이름 *</label><input type="text" id="regName" placeholder="예: 여수예울초등학교" required></div>
-      <div class="field"><label>학교 코드 (영문·숫자 3자 이상) *</label><input type="text" id="regCode" placeholder="예: yeoul2026" required></div>
+      <div class="field"><label>지역 (선택)</label><input type="text" id="regRegion" placeholder="예: 전남 여수"></div>
       <div class="field"><label>교무실 관리자 비밀번호 (4자 이상) *</label><input type="password" id="regPin" placeholder="교무실에서만 사용할 비밀번호" required></div>
       <button type="submit" class="primary-btn" id="regBtn">학교 등록하고 시작하기</button>
     </form>
@@ -185,7 +190,7 @@
 <script>
 const STATUS_LABEL = { pending: "승인 대기", approved: "승인 완료", completed: "방문 완료", cancelled: "취소됨" };
 const TIME_PRESETS = ["09:00", "10:00", "11:00", "13:30", "14:30", "15:30", "16:30"];
-let bookedSlots = {}, selectedPurpose = "학부모 상담", adminCode = "", adminPin = "", rows = [];
+let schools = [], bookedSlots = {}, selectedPurpose = "학부모 상담", adminSchoolId = "", adminPin = "", rows = [];
 const $ = (id) => document.getElementById(id);
 
 function todayStr() {
@@ -204,6 +209,62 @@ function switchTab(name) {
   $("adminView").classList.toggle("hidden", name!=="admin");
   $("registerView").classList.toggle("hidden", name!=="register");
 }
+function renderSchoolSelects(filterText = "") {
+  const q = filterText.trim().toLowerCase();
+  const sel = $("schoolSelect");
+  const curVal = sel.value || localStorage.getItem("lastSchoolId") || "";
+  sel.innerHTML = "";
+  const matched = schools.filter(s => !q || `${s.name} ${s.region}`.toLowerCase().includes(q));
+  const ph = document.createElement("option");
+  ph.value = "";
+  ph.textContent = matched.length ? "학교를 선택해 주세요" : "검색된 학교가 없어요";
+  sel.appendChild(ph);
+  matched.forEach(s => {
+    const o = document.createElement("option");
+    o.value = s.id;
+    o.textContent = s.region ? `${s.name} (${s.region})` : s.name;
+    sel.appendChild(o);
+  });
+  if (matched.some(s => s.id === curVal)) sel.value = curVal;
+  else if (matched.length === 1 && q) sel.value = matched[0].id;
+
+  const admSel = $("adminSchoolSelect");
+  const admCur = admSel.value || curVal;
+  admSel.innerHTML = "";
+  const admPh = document.createElement("option");
+  admPh.value = ""; admPh.textContent = "학교를 선택해 주세요";
+  admSel.appendChild(admPh);
+  schools.forEach(s => {
+    const o = document.createElement("option");
+    o.value = s.id;
+    o.textContent = s.region ? `${s.name} (${s.region})` : s.name;
+    admSel.appendChild(o);
+  });
+  if (schools.some(s => s.id === admCur)) admSel.value = admCur;
+
+  $("noSchoolHint").classList.toggle("hidden", schools.length > 0);
+}
+async function loadSchools(selectId) {
+  const r = await fetch("/api/schools");
+  if (!r.ok) return;
+  const d = await r.json();
+  schools = d.schools || [];
+  renderSchoolSelects($("schoolSearch").value);
+  if (selectId) {
+    $("schoolSelect").value = selectId;
+    $("adminSchoolSelect").value = selectId;
+  }
+  if ($("schoolSelect").value) await loadBookedSlots($("schoolSelect").value);
+}
+async function loadBookedSlots(schoolId) {
+  if (!schoolId) { bookedSlots = {}; renderTimeChips(); return; }
+  localStorage.setItem("lastSchoolId", schoolId);
+  const r = await fetch(`/api/schools/${encodeURIComponent(schoolId)}`);
+  if (!r.ok) { bookedSlots = {}; renderTimeChips(); return; }
+  const d = await r.json();
+  bookedSlots = d.booked_slots || {};
+  renderTimeChips();
+}
 function renderTimeChips() {
   const wrap = $("timeChips"); wrap.innerHTML = "";
   const booked = bookedSlots[$("visitDate").value] || [];
@@ -215,33 +276,14 @@ function renderTimeChips() {
     wrap.appendChild(btn);
   });
 }
-async function checkSchool(code) {
-  const c = (code || $("schoolCodeInput").value).trim().toLowerCase();
-  if (!c) { showToast("학교 코드를 입력해 주세요."); return; }
-  const r = await fetch(`/api/schools/${encodeURIComponent(c)}`);
-  if (!r.ok) {
-    $("schoolFoundBadge").classList.add("hidden");
-    bookedSlots = {}; renderTimeChips();
-    showToast("등록되지 않은 학교 코드예요. [학교 등록]에서 먼저 등록할 수 있어요.");
-    return false;
-  }
-  const d = await r.json();
-  $("schoolCodeInput").value = d.school.code;
-  localStorage.setItem("lastSchoolCode", d.school.code);
-  $("schoolFoundBadge").textContent = `확인됨: ${d.school.name}`;
-  $("schoolFoundBadge").classList.remove("hidden");
-  bookedSlots = d.booked_slots || {};
-  renderTimeChips();
-  return true;
-}
 async function loadAdmin() {
   const r = await fetch("/api/admin/reservations", {
-    headers: { "X-School-Code": adminCode, "X-Admin-Pin": adminPin }
+    headers: { "X-School-Id": adminSchoolId, "X-Admin-Pin": adminPin }
   });
   const d = await r.json().catch(() => ({}));
-  if (!r.ok) { showToast(d.error || "코드 또는 비밀번호를 확인해 주세요."); return; }
+  if (!r.ok) { showToast(d.error || "학교와 비밀번호를 확인해 주세요."); return; }
   rows = d.reservations || [];
-  $("adminSchoolTitle").textContent = `${d.school.name} (${d.school.code})`;
+  $("adminSchoolTitle").textContent = d.school.region ? `${d.school.name} (${d.school.region})` : d.school.name;
   $("pinBox").classList.add("hidden"); $("adminBody").classList.remove("hidden");
   renderAdminList();
 }
@@ -276,7 +318,7 @@ function renderAdminList() {
 function mkBtn(t, c, fn) { const b = document.createElement("button"); b.type="button"; b.className=c; b.textContent=t; b.onclick=fn; return b; }
 async function patchStatus(id, status) {
   await fetch(`/api/admin/reservations/${id}`, {
-    method: "PATCH", headers: { "Content-Type": "application/json", "X-School-Code": adminCode, "X-Admin-Pin": adminPin },
+    method: "PATCH", headers: { "Content-Type": "application/json", "X-School-Id": adminSchoolId, "X-Admin-Pin": adminPin },
     body: JSON.stringify({ status })
   });
   showToast(`${STATUS_LABEL[status]} 처리했어요.`);
@@ -284,7 +326,7 @@ async function patchStatus(id, status) {
 }
 async function delRes(id) {
   await fetch(`/api/admin/reservations/${id}`, {
-    method: "DELETE", headers: { "X-School-Code": adminCode, "X-Admin-Pin": adminPin }
+    method: "DELETE", headers: { "X-School-Id": adminSchoolId, "X-Admin-Pin": adminPin }
   });
   showToast("삭제했어요."); await loadAdmin();
 }
@@ -294,27 +336,30 @@ $("visitDate").onchange = renderTimeChips; $("visitTime").onchange = renderTimeC
 $("tabReserve").onclick = () => switchTab("reserve");
 $("tabAdmin").onclick = () => switchTab("admin");
 $("tabRegister").onclick = () => switchTab("register");
-$("checkSchoolBtn").onclick = () => checkSchool();
+$("goRegisterBtn").onclick = () => switchTab("register");
+$("schoolSearch").oninput = () => renderSchoolSelects($("schoolSearch").value);
+$("schoolSelect").onchange = () => loadBookedSlots($("schoolSelect").value);
 $("purposeChips").onclick = (e) => {
   const b = e.target.closest(".chip"); if (!b) return;
   selectedPurpose = b.dataset.purpose;
   Array.from($("purposeChips").children).forEach(c => c.classList.toggle("active", c===b));
   $("purposeCustom").classList.toggle("hidden", selectedPurpose!=="기타");
 };
-$("pinBtn").onclick = () => { adminCode = $("adminCodeInput").value.trim().toLowerCase(); adminPin = $("pinInput").value; loadAdmin(); };
+$("pinBtn").onclick = () => { adminSchoolId = $("adminSchoolSelect").value; adminPin = $("pinInput").value; loadAdmin(); };
 $("logoutBtn").onclick = () => { $("adminBody").classList.add("hidden"); $("pinBox").classList.remove("hidden"); };
 $("searchInput").oninput = renderAdminList;
 
 $("reserveForm").onsubmit = async (e) => {
   e.preventDefault();
+  const schoolId = $("schoolSelect").value;
+  if (!schoolId) { showToast("방문할 학교를 선택해 주세요."); return; }
   const purpose = selectedPurpose === "기타" ? $("purposeCustom").value.trim() : selectedPurpose;
   if (!purpose) { showToast("방문 목적을 입력해 주세요."); return; }
   $("submitBtn").disabled = true;
-  const code = $("schoolCodeInput").value.trim().toLowerCase();
   const r = await fetch("/api/reservations", {
     method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
-      school_code: code, visit_date: $("visitDate").value, visit_time: $("visitTime").value, purpose,
+      school_id: schoolId, visit_date: $("visitDate").value, visit_time: $("visitTime").value, purpose,
       visitor_name: $("visitorName").value.trim(), phone: $("visitorPhone").value.trim(),
       student_info: $("studentInfo").value.trim(), note: $("visitNote").value.trim()
     })
@@ -323,9 +368,9 @@ $("reserveForm").onsubmit = async (e) => {
   const d = await r.json().catch(() => ({}));
   if (!r.ok) { showToast(d.error || "접수 실패"); return; }
   showToast("방문 예약이 접수되었어요!");
-  $("reserveForm").reset(); $("schoolCodeInput").value = code;
+  $("reserveForm").reset(); $("schoolSelect").value = schoolId;
   $("visitDate").value = todayStr(); $("visitTime").value = "10:00";
-  await checkSchool(code);
+  await loadBookedSlots(schoolId);
 };
 
 $("regForm").onsubmit = async (e) => {
@@ -335,7 +380,7 @@ $("regForm").onsubmit = async (e) => {
     method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       name: $("regName").value.trim(),
-      code: $("regCode").value.trim().toLowerCase(),
+      region: $("regRegion").value.trim(),
       pin: $("regPin").value
     })
   });
@@ -343,16 +388,12 @@ $("regForm").onsubmit = async (e) => {
   const d = await r.json().catch(() => ({}));
   if (!r.ok) { showToast(d.error || "등록 실패"); return; }
   showToast(`${d.school.name} 등록 완료!`);
-  $("schoolCodeInput").value = d.school.code;
-  $("adminCodeInput").value = d.school.code;
   $("regForm").reset();
+  await loadSchools(d.school.id);
   switchTab("reserve");
-  await checkSchool(d.school.code);
 };
 
-const params = new URLSearchParams(location.search);
-const saved = params.get("school") || localStorage.getItem("lastSchoolCode");
-if (saved) { $("schoolCodeInput").value = saved; $("adminCodeInput").value = saved; checkSchool(saved); }
+loadSchools();
 renderTimeChips();
 </script>
 </body>

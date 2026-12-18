@@ -1,6 +1,6 @@
 import hashlib
 import os
-import re
+import secrets
 import sqlite3
 from datetime import datetime
 from flask import Flask, jsonify, render_template, request, send_from_directory
@@ -26,11 +26,17 @@ def get_conn():
         CREATE TABLE IF NOT EXISTS schools (
             code TEXT PRIMARY KEY,
             name TEXT NOT NULL,
+            region TEXT DEFAULT '',
             pin_hash TEXT NOT NULL,
             created_at TEXT NOT NULL
         )
         """
     )
+    # Migrate older schema if region column is missing
+    cols = [r["name"] for r in conn.execute("PRAGMA table_info(schools)").fetchall()]
+    if "region" not in cols:
+        conn.execute("ALTER TABLE schools ADD COLUMN region TEXT DEFAULT ''")
+
     conn.execute(
         """
         CREATE TABLE IF NOT EXISTS reservations (
@@ -50,10 +56,6 @@ def get_conn():
     )
     conn.commit()
     return conn
-
-
-def norm_code(raw: str) -> str:
-    return re.sub(r"[^a-zA-Z0-9_-]", "", str(raw or "").strip().lower())
 
 
 def row_to_dict(r):
@@ -87,39 +89,54 @@ def manifest():
     return send_from_directory("static", "manifest.json", mimetype="application/manifest+json")
 
 
+@app.get("/api/schools")
+def list_schools():
+    with get_conn() as conn:
+        rows = conn.execute(
+            "SELECT code, name, region FROM schools ORDER BY name ASC"
+        ).fetchall()
+        return jsonify(
+            schools=[{"id": r["code"], "name": r["name"], "region": r["region"] or ""} for r in rows]
+        )
+
+
 @app.post("/api/schools")
 def create_school():
     data = request.get_json(silent=True) or {}
     name = str(data.get("name", "")).strip()
-    code = norm_code(data.get("code", ""))
+    region = str(data.get("region", "")).strip()
     pin = str(data.get("pin", "")).strip()
 
-    if not name or len(code) < 3 or len(pin) < 4:
-        return jsonify(error="학교 이름, 학교 코드(영문·숫자 3자 이상), 관리자 비밀번호(4자 이상)를 입력해 주세요."), 400
+    if not name or len(pin) < 4:
+        return jsonify(error="학교 이름과 관리자 비밀번호(4자 이상)를 입력해 주세요."), 400
 
+    school_id = "s_" + secrets.token_hex(4)
     now_str = datetime.now().strftime("%Y-%m-%d %H:%M")
     with get_conn() as conn:
-        exists = conn.execute("SELECT code FROM schools WHERE code = ?", (code,)).fetchone()
+        exists = conn.execute(
+            "SELECT code FROM schools WHERE name = ? AND region = ?", (name, region)
+        ).fetchone()
         if exists:
-            return jsonify(error="이미 사용 중인 학교 코드예요. 다른 코드를 입력해 주세요."), 409
+            return jsonify(error="이미 같은 이름의 학교가 등록되어 있어요."), 409
         conn.execute(
-            "INSERT INTO schools (code, name, pin_hash, created_at) VALUES (?, ?, ?, ?)",
-            (code, name, hash_pin(pin), now_str),
+            "INSERT INTO schools (code, name, region, pin_hash, created_at) VALUES (?, ?, ?, ?, ?)",
+            (school_id, name, region, hash_pin(pin), now_str),
         )
         conn.commit()
-    return jsonify(school={"code": code, "name": name}), 201
+    return jsonify(school={"id": school_id, "name": name, "region": region}), 201
 
 
-@app.get("/api/schools/<code>")
-def get_school(code):
-    c = norm_code(code)
+@app.get("/api/schools/<school_id>")
+def get_school(school_id):
     with get_conn() as conn:
-        school = conn.execute("SELECT code, name FROM schools WHERE code = ?", (c,)).fetchone()
+        school = conn.execute(
+            "SELECT code, name, region FROM schools WHERE code = ?", (school_id,)
+        ).fetchone()
         if not school:
-            return jsonify(error="등록되지 않은 학교 코드예요."), 404
+            return jsonify(error="학교를 찾을 수 없어요."), 404
         rows = conn.execute(
             "SELECT visit_date, visit_time, status FROM reservations WHERE school_code = ?",
-            (c,),
+            (school_id,),
         ).fetchall()
         booked = {}
         for r in rows:
@@ -128,13 +145,16 @@ def get_school(code):
                 booked.setdefault(d, [])
                 if r["visit_time"] not in booked[d]:
                     booked[d].append(r["visit_time"])
-        return jsonify(school={"code": school["code"], "name": school["name"]}, booked_slots=booked)
+        return jsonify(
+            school={"id": school["code"], "name": school["name"], "region": school["region"] or ""},
+            booked_slots=booked,
+        )
 
 
 @app.post("/api/reservations")
 def create_reservation():
     data = request.get_json(silent=True) or {}
-    code = norm_code(data.get("school_code", ""))
+    school_id = str(data.get("school_id", "")).strip()
     visitor_name = str(data.get("visitor_name", "")).strip()
     phone = str(data.get("phone", "")).strip()
     student_info = str(data.get("student_info", "")).strip()
@@ -143,32 +163,33 @@ def create_reservation():
     purpose = str(data.get("purpose", "")).strip()
     note = str(data.get("note", "")).strip()
 
-    if not code or not visitor_name or not phone or not visit_date or not visit_time or not purpose:
-        return jsonify(error="학교 코드와 방문 정보를 모두 입력해 주세요."), 400
+    if not school_id or not visitor_name or not phone or not visit_date or not visit_time or not purpose:
+        return jsonify(error="방문할 학교와 필수 정보를 모두 입력해 주세요."), 400
 
     now_str = datetime.now().strftime("%Y-%m-%d %H:%M")
     with get_conn() as conn:
-        school = conn.execute("SELECT code FROM schools WHERE code = ?", (code,)).fetchone()
+        school = conn.execute("SELECT code FROM schools WHERE code = ?", (school_id,)).fetchone()
         if not school:
-            return jsonify(error="등록되지 않은 학교 코드예요. 먼저 학교 코드를 확인해 주세요."), 404
+            return jsonify(error="선택한 학교를 찾을 수 없어요."), 404
         cur = conn.execute(
             """
             INSERT INTO reservations
             (school_code, visitor_name, phone, student_info, visit_date, visit_time, purpose, note, status, created_at)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)
             """,
-            (code, visitor_name, phone, student_info, visit_date, visit_time, purpose, note, now_str),
+            (school_id, visitor_name, phone, student_info, visit_date, visit_time, purpose, note, now_str),
         )
         conn.commit()
         row = conn.execute("SELECT * FROM reservations WHERE id = ?", (cur.lastrowid,)).fetchone()
         return jsonify(reservation=row_to_dict(row)), 201
 
 
-def verify_school_admin(conn, code: str, pin: str):
-    c = norm_code(code)
-    school = conn.execute("SELECT code, name, pin_hash FROM schools WHERE code = ?", (c,)).fetchone()
+def verify_school_admin(conn, school_id: str, pin: str):
+    school = conn.execute(
+        "SELECT code, name, region, pin_hash FROM schools WHERE code = ?", (school_id,)
+    ).fetchone()
     if not school:
-        return None, "등록되지 않은 학교 코드예요."
+        return None, "학교를 선택해 주세요."
     if school["pin_hash"] != hash_pin(pin or ""):
         return None, "관리자 비밀번호가 맞지 않습니다."
     return school, None
@@ -176,29 +197,32 @@ def verify_school_admin(conn, code: str, pin: str):
 
 @app.get("/api/admin/reservations")
 def admin_list():
-    code = request.headers.get("X-School-Code", "")
+    school_id = request.headers.get("X-School-Id", "")
     pin = request.headers.get("X-Admin-Pin", "")
     with get_conn() as conn:
-        school, err = verify_school_admin(conn, code, pin)
+        school, err = verify_school_admin(conn, school_id, pin)
         if err:
             return jsonify(error=err), 403
         rows = conn.execute(
             "SELECT * FROM reservations WHERE school_code = ? ORDER BY visit_date ASC, visit_time ASC, id DESC",
             (school["code"],),
         ).fetchall()
-        return jsonify(school={"code": school["code"], "name": school["name"]}, reservations=[row_to_dict(r) for r in rows])
+        return jsonify(
+            school={"id": school["code"], "name": school["name"], "region": school["region"] or ""},
+            reservations=[row_to_dict(r) for r in rows],
+        )
 
 
 @app.patch("/api/admin/reservations/<int:res_id>")
 def admin_update(res_id):
-    code = request.headers.get("X-School-Code", "")
+    school_id = request.headers.get("X-School-Id", "")
     pin = request.headers.get("X-Admin-Pin", "")
     data = request.get_json(silent=True) or {}
     new_status = str(data.get("status", "")).strip()
     if new_status not in ("pending", "approved", "completed", "cancelled"):
         return jsonify(error="올바르지 않은 상태입니다."), 400
     with get_conn() as conn:
-        school, err = verify_school_admin(conn, code, pin)
+        school, err = verify_school_admin(conn, school_id, pin)
         if err:
             return jsonify(error=err), 403
         conn.execute(
@@ -211,10 +235,10 @@ def admin_update(res_id):
 
 @app.delete("/api/admin/reservations/<int:res_id>")
 def admin_delete(res_id):
-    code = request.headers.get("X-School-Code", "")
+    school_id = request.headers.get("X-School-Id", "")
     pin = request.headers.get("X-Admin-Pin", "")
     with get_conn() as conn:
-        school, err = verify_school_admin(conn, code, pin)
+        school, err = verify_school_admin(conn, school_id, pin)
         if err:
             return jsonify(error=err), 403
         conn.execute("DELETE FROM reservations WHERE id = ? AND school_code = ?", (res_id, school["code"]))
