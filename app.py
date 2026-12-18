@@ -114,10 +114,11 @@ def create_school():
     now_str = datetime.now().strftime("%Y-%m-%d %H:%M")
     with get_conn() as conn:
         exists = conn.execute(
-            "SELECT code FROM schools WHERE name = ? AND region = ?", (name, region)
+            "SELECT code FROM schools WHERE REPLACE(name, ' ', '') = REPLACE(?, ' ', '')",
+            (name,),
         ).fetchone()
         if exists:
-            return jsonify(error="이미 같은 이름의 학교가 등록되어 있어요."), 409
+            return jsonify(error="이미 등록된 학교예요. (방문 예약 목록에서 바로 선택할 수 있어요)"), 409
         conn.execute(
             "INSERT INTO schools (code, name, region, pin_hash, created_at) VALUES (?, ?, ?, ?, ?)",
             (school_id, name, region, hash_pin(pin), now_str),
@@ -242,5 +243,19 @@ def admin_delete(res_id):
         if err:
             return jsonify(error=err), 403
         conn.execute("DELETE FROM reservations WHERE id = ? AND school_code = ?", (res_id, school["code"]))
+        conn.commit()
+        return jsonify(ok=True)
+
+
+@app.delete("/api/admin/school")
+def admin_delete_school():
+    school_id = request.headers.get("X-School-Id", "")
+    pin = request.headers.get("X-Admin-Pin", "")
+    with get_conn() as conn:
+        school, err = verify_school_admin(conn, school_id, pin)
+        if err:
+            return jsonify(error=err), 403
+        conn.execute("DELETE FROM reservations WHERE school_code = ?", (school["code"],))
+        conn.execute("DELETE FROM schools WHERE code = ?", (school["code"],))
         conn.commit()
         return jsonify(ok=True)
